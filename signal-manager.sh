@@ -20,6 +20,9 @@ NAME_RE='^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$'
 # Phải đứng SAU --user-data-dir: app Electron đóng gói không có argv của script,
 # nên node-config (đọc argv từ index 2) bỏ qua tham số đầu tiên.
 NO_UPDATER='--NODE_CONFIG={"updatesEnabled":false}'
+# Chạy GPU trong tiến trình chính: bớt 1 tiến trình và ~40 MB mỗi account.
+# Đã thử gộp thêm camera (crash) và âm thanh (chưa kiểm chứng được tiếng) — đừng thêm.
+LEAN_GPU='--in-process-gpu'
 # Server tạo file này trong lúc ShipIt thay bundle Signal — mở instance lúc đó
 # sẽ làm ShipIt hủy cài và xóa bản đã tải.
 UPDATE_LOCK="$BASE/Signal Manager/updating.lock"
@@ -181,10 +184,11 @@ cmd_autostart() { # $1=tên|default $2=on|off
     printf '  <key>Label</key><string>local.signal-autostart.%s</string>\n' "$name"
     printf '  <key>ProgramArguments</key>\n  <array>\n'
     printf '    <string>/usr/bin/open</string>\n'
-    printf '    <string>-na</string>\n    <string>%s</string>\n' "$SIGNAL_APP"
+    printf '    <string>-na</string>\n    <string>%s</string>\n    <string>--args</string>\n' "$SIGNAL_APP"
     if [[ $name != default ]]; then
-      printf '    <string>--args</string>\n    <string>--user-data-dir=%s</string>\n    <string>%s</string>\n' "$dir" "$NO_UPDATER"
+      printf '    <string>--user-data-dir=%s</string>\n    <string>%s</string>\n' "$dir" "$NO_UPDATER"
     fi
+    printf '    <string>%s</string>\n' "$LEAN_GPU"
     printf '  </array>\n'
     printf '  <key>RunAtLoad</key><true/>\n'
     printf '</dict>\n</plist>\n'
@@ -211,14 +215,14 @@ EOF
 
 launch_profile() { # mở hoặc focus (singleton lock per-dir tự focus cửa sổ cũ)
   check_signal
-  open -na "$SIGNAL_APP" --args --user-data-dir="$1" "$NO_UPDATER"
+  open -na "$SIGNAL_APP" --args --user-data-dir="$1" "$NO_UPDATER" "$LEAN_GPU"
 }
 
 # Cần -n: thiếu nó, macOS thấy Signal.app (chung bundle với account phụ) đang
 # chạy thì chỉ focus cửa sổ đó chứ không mở bản chính
 launch_default() {
   check_signal
-  open -na "$SIGNAL_APP"
+  open -na "$SIGNAL_APP" --args "$LEAN_GPU"
 }
 
 # Lock cũ hơn 10 phút = server chết giữa chừng, bỏ qua
@@ -344,7 +348,7 @@ make_launcher() { # tạo ~/Applications/Signal <tên>.app
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   cat > "$app/Contents/MacOS/launcher" <<EOF
 #!/bin/sh
-exec "$SIGNAL_BIN" --user-data-dir="\$HOME/Library/Application Support/$PREFIX$name" '$NO_UPDATER'
+exec "$SIGNAL_BIN" --user-data-dir="\$HOME/Library/Application Support/$PREFIX$name" '$NO_UPDATER' $LEAN_GPU
 EOF
   chmod +x "$app/Contents/MacOS/launcher"
   # icon màu riêng theo account; lỗi thì dùng icon Signal
